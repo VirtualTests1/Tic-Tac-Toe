@@ -1007,7 +1007,7 @@ function handleNestedClick(bigI, bigJ, localX, localY) {
         stopTimers();
         playSound('win');
         showResult('win', PLAYERS[gameState.turn].name);
-        return true;
+        return false;
     }
     
     let allGridsFull = true;
@@ -1035,10 +1035,10 @@ function handleNestedClick(bigI, bigJ, localX, localY) {
         stopTimers();
         playSound('draw');
         showResult('draw');
-        return true;
+        return false;
     }
     
-    return false;
+    return true;
 }
 
 function handleClick() {
@@ -1391,10 +1391,26 @@ function updateTurnDisplay() {
     turnEl.style.color = PLAYERS[gameState.turn].color;
 }
 
+function getBoardTypeDescription() {
+    switch (gameState.boardType) {
+        case '3x3':
+            return 'Standard 3×3';
+        case '5x5':
+            return '5×5 Four-in-a-Row';
+        case '3d':
+            return '3D Double Layer';
+        case 'nested':
+            return 'Nested Ultimate';
+        default:
+            return '';
+    }
+}
+
 function showResult(type, winner = '') {
     const modal = document.getElementById('result-modal');
     const title = document.getElementById('result-title');
     const message = document.getElementById('result-message');
+    const boardType = getBoardTypeDescription();
     
     modal.classList.remove('hidden');
     message.className = '';
@@ -1402,22 +1418,22 @@ function showResult(type, winner = '') {
     switch (type) {
         case 'win':
             title.textContent = '🎉 Victory!';
-            message.textContent = `${winner} wins!`;
+            message.textContent = `${winner} wins the ${boardType} Tic Tac Toe game! Congratulations!`;
             message.classList.add('win');
             break;
         case 'lose':
             title.textContent = '😔 Defeat';
-            message.textContent = `${winner} wins!`;
+            message.textContent = `${winner} wins this ${boardType} game. Better luck next time!`;
             message.classList.add('lose');
             break;
         case 'draw':
             title.textContent = '🤝 Draw';
-            message.textContent = 'It\'s a tie!';
+            message.textContent = `It's a tie in this ${boardType} game! Both players played well. Click "Play Again" to start a new game.`;
             message.classList.add('draw');
             break;
         case 'timeout':
             title.textContent = '⏰ Time\'s Up!';
-            message.textContent = `${winner} wins by timeout!`;
+            message.textContent = `${winner} wins by timeout in this timed ${boardType} match!`;
             message.classList.add('lose');
             break;
     }
@@ -1626,6 +1642,12 @@ function setupEventListeners() {
     document.getElementById('settings-modal').addEventListener('click', (e) => {
         if (e.target.id === 'settings-modal') {
             closeSettings();
+        }
+    });
+    
+    document.getElementById('result-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'result-modal') {
+            hideResult();
         }
     });
 }

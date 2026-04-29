@@ -415,6 +415,110 @@ function checkNestedWin() {
     return checkForWin(bigGrid, 3, 3);
 }
 
+function check3DDraw() {
+    for (let layer = 0; layer < 2; layer++) {
+        for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+                if (layerGrid[layer][i][j] === false) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+function get3DEmptyCells() {
+    const emptyCells = [];
+    for (let layer = 0; layer < 2; layer++) {
+        for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+                if (layerGrid[layer][i][j] === false) {
+                    emptyCells.push({ layer, i, j });
+                }
+            }
+        }
+    }
+    return emptyCells;
+}
+
+function evaluate3DPosition(player) {
+    let score = 0;
+    const opponent = player === 0 ? 1 : 0;
+    
+    for (let layer = 0; layer < 2; layer++) {
+        score += evaluatePosition(layerGrid[layer], player, 3, 3);
+    }
+    
+    for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 3; j++) {
+            const l0 = layerGrid[0][i][j];
+            const l1 = layerGrid[1][i][j];
+            if (l0 === player && l1 === player) {
+                score += 500;
+            } else if (l0 === player && l1 === false) {
+                score += 50;
+            } else if (l0 === false && l1 === player) {
+                score += 50;
+            }
+            if (l0 === opponent && l1 === opponent) {
+                score -= 500;
+            } else if (l0 === opponent && l1 === false) {
+                score -= 50;
+            } else if (l0 === false && l1 === opponent) {
+                score -= 50;
+            }
+        }
+    }
+    
+    return score;
+}
+
+function get3DAIMove() {
+    const emptyCells = get3DEmptyCells();
+    if (emptyCells.length === 0) return null;
+    
+    if (gameState.aiDifficulty === 'easy') {
+        return emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    }
+    
+    for (const cell of emptyCells) {
+        layerGrid[cell.layer][cell.i][cell.j] = 1;
+        const win = check3DWin();
+        layerGrid[cell.layer][cell.i][cell.j] = false;
+        if (win) return cell;
+    }
+    
+    for (const cell of emptyCells) {
+        layerGrid[cell.layer][cell.i][cell.j] = 0;
+        const win = check3DWin();
+        layerGrid[cell.layer][cell.i][cell.j] = false;
+        if (win) return cell;
+    }
+    
+    if (gameState.aiDifficulty === 'medium') {
+        if (Math.random() < 0.6) {
+            return emptyCells[Math.floor(Math.random() * emptyCells.length)];
+        }
+    }
+    
+    let bestScore = -Infinity;
+    let bestMove = emptyCells[0];
+    
+    for (const cell of emptyCells) {
+        layerGrid[cell.layer][cell.i][cell.j] = 1;
+        const score = evaluate3DPosition(1);
+        layerGrid[cell.layer][cell.i][cell.j] = false;
+        
+        if (score > bestScore) {
+            bestScore = score;
+            bestMove = cell;
+        }
+    }
+    
+    return bestMove;
+}
+
 function evaluatePosition(checkGrid, player, size, winCond) {
     let score = 0;
     const opponent = player === 0 ? 1 : 0;
@@ -1123,20 +1227,7 @@ function handleClick() {
         if (gameState.boardType === '3d') {
             winResult = check3DWin();
             if (!winResult) {
-                let full = true;
-                for (let layer = 0; layer < 2; layer++) {
-                    for (let i = 0; i < 3; i++) {
-                        for (let j = 0; j < 3; j++) {
-                            if (layerGrid[layer][i][j] === false) {
-                                full = false;
-                                break;
-                            }
-                        }
-                        if (!full) break;
-                    }
-                    if (!full) break;
-                }
-                isDraw = full;
+                isDraw = check3DDraw();
             }
         } else {
             const currentGrid = getCurrentGrid();
@@ -1178,11 +1269,27 @@ function makeAIMove() {
         return;
     }
     
-    const move = getAIMove();
-    if (!move) return;
+    let move = null;
     
     if (gameState.boardType === '3d') {
-        layerGrid[gameState.currentLayer][move.i][move.j] = 1;
+        move = get3DAIMove();
+    } else {
+        move = getAIMove();
+    }
+    
+    if (!move) {
+        if (gameState.boardType === '3d' && check3DDraw()) {
+            gameState.quit = true;
+            gameState.gameOver = true;
+            stopTimers();
+            playSound('draw');
+            showResult('draw');
+        }
+        return;
+    }
+    
+    if (gameState.boardType === '3d') {
+        layerGrid[move.layer][move.i][move.j] = 1;
     } else {
         grid[move.i][move.j] = 1;
     }
@@ -1194,8 +1301,14 @@ function makeAIMove() {
     
     if (gameState.boardType === '3d') {
         winResult = check3DWin();
+        if (!winResult) {
+            isDraw = check3DDraw();
+        }
     } else {
         winResult = checkForWin(grid, gameState.gridSize, gameState.winCondition);
+        if (!winResult) {
+            isDraw = checkForDraw(grid, gameState.gridSize);
+        }
     }
     
     if (winResult) {
@@ -1205,36 +1318,16 @@ function makeAIMove() {
         stopTimers();
         playSound('lose');
         showResult('lose', 'AI');
+    } else if (isDraw) {
+        gameState.quit = true;
+        gameState.gameOver = true;
+        stopTimers();
+        playSound('draw');
+        showResult('draw');
     } else {
-        let full = true;
-        if (gameState.boardType === '3d') {
-            for (let layer = 0; layer < 2; layer++) {
-                for (let i = 0; i < 3; i++) {
-                    for (let j = 0; j < 3; j++) {
-                        if (layerGrid[layer][i][j] === false) {
-                            full = false;
-                            break;
-                        }
-                    }
-                    if (!full) break;
-                }
-                if (!full) break;
-            }
-        } else {
-            full = checkForDraw(grid, gameState.gridSize);
-        }
-        
-        if (full) {
-            gameState.quit = true;
-            gameState.gameOver = true;
-            stopTimers();
-            playSound('draw');
-            showResult('draw');
-        } else {
-            gameState.turn = 0;
-            updateTurnDisplay();
-            resetMoveTimer();
-        }
+        gameState.turn = 0;
+        updateTurnDisplay();
+        resetMoveTimer();
     }
     
     draw();
